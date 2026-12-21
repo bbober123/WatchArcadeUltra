@@ -2,11 +2,12 @@ import Foundation
 @main struct Smoke {
     static func main() {
         let viewport = CGSize(width:150,height:104)
-        precondition(PlayfieldGeometry.position(CGPoint(x:75,y:52),in:viewport)==CGPoint(x:50,y:50))
+        let center = PlayfieldGeometry.position(CGPoint(x:75,y:52),in:viewport)
+        precondition(center?.x==50 && center?.y==50)
         precondition(PlayfieldGeometry.cell(CGPoint(x:149,y:103),in:viewport,count:8)==Cell(x:7,y:7))
         precondition(PlayfieldGeometry.cell(CGPoint(x:150,y:104),in:viewport,count:8)==Cell(x:7,y:7))
         precondition(PlayfieldGeometry.cell(CGPoint(x:-5,y:10),in:viewport,count:8)==Cell(x:0,y:0))
-        precondition(PlayfieldGeometry.position(.zero,in:.zero)==nil)
+        precondition(PlayfieldGeometry.position(CGPoint(x:0,y:0),in:CGSize(width:0,height:0))==nil)
         var snakeInput = Engine(.trail)
         snakeInput.swipe(0,-1); snakeInput.swipe(-1,0)
         precondition(snakeInput.direction==Cell(x:0,y:-1))
