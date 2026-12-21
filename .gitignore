@@ -1,0 +1,6 @@
+build/
+dist/
+Generated/
+WatchArcadeUltra.xcodeproj/
+.DS_Store
+*.xcuserstate
