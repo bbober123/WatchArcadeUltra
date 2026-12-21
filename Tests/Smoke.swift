@@ -195,11 +195,11 @@ import Foundation
         precondition(lander.landed && !lander.ended && lander.score>0)
         lander.next();precondition(lander.level==2 && !lander.landed)
         lander.altitude=0.1;lander.speed=12;_=lander.tick();precondition(lander.ended)
-        var tower=TowerEngine()
-        tower.movingX=28;_=tower.drop()
-        precondition(tower.width==54 && tower.height==1)
-        tower.movingX=28;_=tower.drop()
-        precondition(tower.width==54 && tower.streak==1)
+        var stackTower=TowerEngine()
+        stackTower.movingX=28;_=stackTower.drop()
+        precondition(stackTower.width==54 && stackTower.height==1)
+        stackTower.movingX=28;_=stackTower.drop()
+        precondition(stackTower.width==54 && stackTower.streak==1)
         var echo=EchoEngine()
         echo.sequence=[2]
         var beats=0
