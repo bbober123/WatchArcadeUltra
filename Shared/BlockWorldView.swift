@@ -3,6 +3,7 @@ import Combine
 
 struct BlockWorldView: View {
     @ObservedObject var store: ArcadeStore
+    @Environment(\.dismiss) private var dismiss
     @State private var world = BlockWorld.decode(UserDefaults.standard.data(forKey:"blockworld-v1")) ?? BlockWorld()
     @State private var mode: WorldMode = .move
     @State private var structure = WorldBuild.woodWall
@@ -90,48 +91,48 @@ struct BlockWorldView: View {
                     Button("Odrodź się") { world.respawn(); persist() }.buttonStyle(ArcadePrimary(tint:.green))
                 }
             } else {
-                ZStack {
+                VStack(spacing:3) {
+                    HStack(spacing:3) {
+                        Button { saveSession(); dismiss() } label: {
+                            Image(systemName:"chevron.left").font(.system(size:15,weight:.bold)).frame(width:28,height:36)
+                        }.buttonStyle(.plain).accessibilityLabel("Wróć")
+                        VStack(alignment:.leading,spacing:1) {
+                            Text((world.night ? "☾ " : "☀ ")+"Dzień \(world.day)").foregroundStyle(.yellow)
+                            HStack(spacing:3) {
+                                Text("♥\(world.health)").foregroundStyle(.pink)
+                                Text("◈\(world.hunger)").foregroundStyle(.orange)
+                            }
+                        }.font(.system(size:12,weight:.bold)).lineLimit(1)
+                        Spacer(minLength:0)
+                        Button { queuedTarget = nil; world.route.removeAll(); bag = true } label: {
+                            Image(systemName:"backpack.fill").font(.system(size:18,weight:.bold)).foregroundStyle(.green).frame(width:38,height:36)
+                        }.buttonStyle(.plain).accessibilityLabel("Plecak")
+                    }.arcadeHUD(.green)
                     worldMap
-                    VStack(spacing:3) {
-                        HStack(alignment:.top,spacing:4) {
-                            VStack(alignment:.leading,spacing:2) {
-                                HStack(spacing:3) {
-                                    Image(systemName:world.night ? "moon.fill" : "sun.max.fill").foregroundStyle(world.night ? Color.cyan : Color.yellow)
-                                    Text("Dzień \(world.day)")
-                                }
-                                HStack(spacing:3) {
-                                    Text("♥\(world.health)").foregroundStyle(.pink)
-                                    Text("◈\(world.hunger)").foregroundStyle(.orange)
-                                }
-                            }.font(.system(size:12,weight:.bold))
-                             .padding(4).background(.black.opacity(0.78),in:RoundedRectangle(cornerRadius:7))
-                            Spacer(minLength:0)
-                            Button {
-                                queuedTarget = nil; world.route.removeAll(); bag = true
-                            } label: { Image(systemName:"backpack.fill").font(.system(size:19,weight:.bold)).foregroundStyle(.green).frame(width:44,height:44) }
-                                .buttonStyle(.plain).background(.black.opacity(0.8),in:RoundedRectangle(cornerRadius:9)).accessibilityLabel("Plecak")
+                        .overlay(alignment:.topLeading) {
+                            if world.ticks < world.noticeUntil {
+                                Text(world.status).font(.system(size:12,weight:.semibold)).lineLimit(1)
+                                    .padding(3).background(.black.opacity(0.72),in:Capsule()).padding(3)
+                                    .allowsHitTesting(false)
+                            }
                         }
-                        Spacer(minLength:4)
-                        Text(world.status).font(.system(size:13,weight:.semibold)).lineLimit(1)
-                            .padding(4).background(.black.opacity(0.78),in:Capsule())
-                        #if os(watchOS)
-                        HStack(spacing:5) {
-                            modeButton(.move,mode == .mine ? "Usuń" : "Auto",mode == .mine ? "hammer.fill" : "figure.walk")
-                            modeButton(.build,"Buduj","cube.fill")
-                        }
-                        #else
-                        HStack(spacing:5) {
-                            modeButton(.move,"Auto","figure.walk")
-                            modeButton(.mine,"Kop","hammer.fill")
-                            modeButton(.build,"Buduj","cube.fill")
-                            modeButton(.fight,"Broń","scope")
-                        }
-                        #endif
-                    }.padding(3)
+                    #if os(watchOS)
+                    HStack(spacing:5) {
+                        modeButton(.move,"Auto","figure.walk")
+                        modeButton(.build,"Buduj","cube.fill")
+                    }.fixedSize(horizontal:false,vertical:true)
+                    #else
+                    HStack(spacing:5) {
+                        modeButton(.move,"Auto","figure.walk")
+                        modeButton(.mine,"Kop","hammer.fill")
+                        modeButton(.build,"Buduj","cube.fill")
+                        modeButton(.fight,"Broń","scope")
+                    }
+                    #endif
                 }.frame(maxWidth:380,maxHeight:.infinity)
             }
         }
-        .navigationTitle(showHelp ? "BlockCraft" : "").arcadeScreen(.green)
+        .navigationTitle(showHelp ? "BlockCraft" : "").arcadeGameplay(!showHelp && !world.dead).arcadeScreen(.green)
         .onAppear { sessionStart = world.score; sessionSaved = false }
         .onReceive(timer) { _ in
             if !showHelp && !bag && scenePhase == .active && !world.dead {
@@ -201,7 +202,7 @@ struct BlockWorldView: View {
             HStack(spacing:4) {
                 Image(systemName:icon).font(.system(size:16,weight:.bold))
                 Text(title).font(.system(size:13,weight:.bold)).lineLimit(1)
-            }.frame(maxWidth:.infinity,minHeight:44)
+            }.frame(maxWidth:.infinity,minHeight:40).contentShape(Rectangle())
         }.buttonStyle(.plain).foregroundStyle((mode==m || (m == .move && mode == .mine)) ? Color.green : Color.white)
             .background(.black.opacity(0.83),in:RoundedRectangle(cornerRadius:9))
     }
@@ -219,7 +220,7 @@ struct BlockWorldView: View {
                 .arcadeBoard(.green)
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance:0).onEnded { v in
-                    let p = BlockWorldRenderer.unproject(v.location,size:geo.size,player:world.player)
+                    let p = BlockWorldRenderer.target(v.location,size:geo.size,world:world,building:mode == .build)
                     tap(p)
                 })
         }.frame(maxWidth:.infinity,maxHeight:.infinity)
@@ -229,20 +230,47 @@ struct BlockWorldView: View {
 enum BlockWorldRenderer {
     static var zoomDivisor:CGFloat {
         #if os(watchOS)
-        return 3.8
+        return 3.6
         #else
         return 5.5
         #endif
     }
     static func projection(_ p:WorldPoint,size:CGSize,player:WorldPoint)->CGPoint {
-        let w = min(size.width,size.height)/zoomDivisor,h = w*0.51
+        let w = min(size.width,size.height*1.30)/zoomDivisor,h = w*0.51
         let dx = CGFloat(p.x-player.x),dy = CGFloat(p.y-player.y)
         return CGPoint(x:size.width/2+(dx-dy)*w/2,y:size.height*0.51+(dx+dy)*h/2)
     }
     static func unproject(_ p:CGPoint,size:CGSize,player:WorldPoint)->WorldPoint {
-        let w = max(1,min(size.width,size.height)/zoomDivisor),h = w*0.51
+        let w = max(1,min(size.width,size.height*1.30)/zoomDivisor),h = w*0.51
         let x = (p.x-size.width/2)/w,y = (p.y-size.height*0.51)/h
         return WorldPoint(x:player.x+Int((x+y).rounded()),y:player.y+Int((y-x).rounded()))
+    }
+    /// Raised objects are drawn above the center of their tile. Prefer the
+    /// visible silhouette when mining or fighting; building uses the ground grid.
+    static func target(_ point:CGPoint,size:CGSize,world:BlockWorld,building:Bool)->WorldPoint {
+        let ground = unproject(point,size:size,player:world.player)
+        guard !building else { return ground }
+        let w = min(size.width,size.height*1.30)/zoomDivisor
+        guard w>0 else { return ground }
+        var best:WorldPoint? = nil
+        var distance = CGFloat.infinity
+        for dx in -7...7 { for dy in -7...7 {
+            let p = world.player.moved(dx,dy)
+            guard world.inside(p) else { continue }
+            let object = world.tile(p).object
+            let enemy = world.enemies.contains(where:{$0.position==p})
+            if !enemy && ![WorldObject.tree,.rock,.ore,.berries,.woodWall,.stoneWall,.lantern].contains(object) { continue }
+            let center = projection(p,size:size,player:world.player)
+            let height:CGFloat = enemy ? 0.53 : object == .tree ? 0.76 : (object == .woodWall || object == .stoneWall) ? 0.65 : 0.32
+            let lifted = CGPoint(x:center.x,y:center.y-w*height*0.52)
+            let x = abs(point.x-lifted.x), y = abs(point.y-lifted.y)
+            let reach = w*(height*0.52+0.12)
+            if x<w*0.34 && y<reach {
+                let d = hypot(x,y*0.75)
+                if d<distance { best=p; distance=d }
+            }
+        }}
+        return best ?? ground
     }
     static func poly(_ pts:[CGPoint])->Path {
         Path { p in if let first = pts.first { p.move(to:first); for q in pts.dropFirst() { p.addLine(to:q) }; p.closeSubpath() } }
@@ -264,7 +292,7 @@ enum BlockWorldRenderer {
         ctx.fill(Path(ellipseIn:CGRect(x:p.x-r,y:p.y-r,width:r*2,height:r*2)),with:.color(color))
     }
     static func draw(_ ctx:inout GraphicsContext,size:CGSize,world:BlockWorld) {
-        let w = min(size.width,size.height)/zoomDivisor,h = w*0.51
+        let w = min(size.width,size.height*1.30)/zoomDivisor,h = w*0.51
         let area = CGRect(origin:.zero,size:size)
         ctx.fill(Path(area),with:.linearGradient(Gradient(colors:[Color(red:0.18,green:0.32,blue:0.39),Color(red:0.045,green:0.085,blue:0.13)]),startPoint:.zero,endPoint:CGPoint(x:0,y:size.height)))
         let range = (-7...7)

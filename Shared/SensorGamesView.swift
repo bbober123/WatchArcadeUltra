@@ -138,7 +138,7 @@ struct SensorGameView:View {
                     }
                 }.frame(maxWidth:380,maxHeight:.infinity)
             }
-        }.navigationTitle(started ? "" : game.name).arcadeScreen(ArcadePalette.sensor(game))
+        }.navigationTitle(started ? "" : game.name).arcadeGameplay(started && !paused && !ended).arcadeScreen(ArcadePalette.sensor(game))
         .onReceive(timer){_ in tick()}
         .onChange(of:phase){p in
             if p != .active { if started && !ended {pause()} else {pulse.stop();lift.stop()} }
@@ -214,7 +214,7 @@ struct SensorGameView:View {
             if visualSonar {
                 for i in 0..<3 {ActionArt.rect(&c,35+Double(i)*11,91,9,3,i<sonar.band ? .mint : .white.opacity(0.15),1)}
             }
-        }.aspectRatio(1,contentMode:.fit).clipShape(RoundedRectangle(cornerRadius:9))
+        }.arcadePlayfield().clipShape(RoundedRectangle(cornerRadius:9))
     }
     @ViewBuilder private var radarControl:some View {
         #if os(watchOS)

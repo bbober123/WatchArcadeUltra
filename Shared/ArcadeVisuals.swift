@@ -160,7 +160,23 @@ struct ArcadePrimary:ButtonStyle {
             .opacity(configuration.isPressed ? 0.72 : 1)
     }
 }
+/// A gameplay board takes the remaining height; do not ask GeometryReader
+/// for an intrinsic square (it can collapse to its 10pt ideal size on watchOS).
 extension View {
+    @ViewBuilder func arcadePlayfield() -> some View {
+        #if os(watchOS)
+        self.frame(maxWidth: .infinity, maxHeight: .infinity)
+        #else
+        self.aspectRatio(1, contentMode: .fit)
+        #endif
+    }
+    @ViewBuilder func arcadeGameplay(_ playing: Bool) -> some View {
+        #if os(watchOS)
+        self.toolbar(playing ? .hidden : .automatic)
+        #else
+        self
+        #endif
+    }
     func arcadeScreen(_ tint:Color)->some View {
         self.background {
             LinearGradient(colors:[tint.opacity(0.10),ArcadePalette.ink,.black],startPoint:.topLeading,endPoint:.bottomTrailing).ignoresSafeArea()
@@ -173,7 +189,17 @@ extension View {
     func arcadeHUD(_ tint:Color)->some View {
         self.padding(.horizontal,4).background(ArcadePalette.panel.opacity(0.86),in:RoundedRectangle(cornerRadius:9))
             .overlay(RoundedRectangle(cornerRadius:9).strokeBorder(tint.opacity(0.13),lineWidth:0.6).allowsHitTesting(false))
-            .monospacedDigit()
+            .monospacedDigit().fixedSize(horizontal:false,vertical:true)
+    }
+}
+
+struct ArcadeStartHint: View {
+    let title: String
+    var body: some View {
+        Text(title).font(.system(size:14,weight:.heavy,design:.rounded))
+            .multilineTextAlignment(.center).foregroundStyle(.white)
+            .padding(8).background(.black.opacity(0.82),in:RoundedRectangle(cornerRadius:10))
+            .allowsHitTesting(false)
     }
 }
 

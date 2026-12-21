@@ -1,5 +1,19 @@
 import Foundation
 
+/// Maps a touch in the actual (possibly rectangular) displayed board to game coordinates.
+struct PlayfieldGeometry {
+    static func position(_ point: CGPoint, in size: CGSize) -> CGPoint? {
+        guard size.width > 0, size.height > 0 else { return nil }
+        return CGPoint(x: min(100, max(0, point.x / size.width * 100)),
+                       y: min(100, max(0, point.y / size.height * 100)))
+    }
+    static func cell(_ point: CGPoint, in size: CGSize, count: Int) -> Cell? {
+        guard count > 0, let p = position(point, in: size) else { return nil }
+        return Cell(x: min(count-1, Int(p.x * CGFloat(count) / 100)),
+                    y: min(count-1, Int(p.y * CGFloat(count) / 100)))
+    }
+}
+
 enum Game: String, CaseIterable, Identifiable {
     case blockcraft,city,drift,football,survival,laser,wing,trail,defense,orbit,hoop,blast,runner,mining,tower,fish,ninja,blocks,merge,pong,plane,moto,alien,dungeon
     var id: String { rawValue }
@@ -272,7 +286,9 @@ struct Engine {
     mutating func swipe(_ dx: Int,_ dy: Int) {
         guard !finished else { return }
         if game == .trail {
-            if dx != -direction.x || dy != -direction.y { direction = Cell(x:dx,y:dy) }
+            guard abs(dx)+abs(dy)==1 else { return }
+            if body.count>1 && player.moved(dx,dy)==body[1] { return }
+            direction = Cell(x:dx,y:dy)
         } else if game == .merge { moveMerge(dx:dx,dy:dy) }
     }
     mutating func tap(_ p: Cell) {
@@ -430,7 +446,7 @@ struct Engine {
                 for y in 0..<8 where y<gap || y>gap+2 { walls.insert(Cell(x:7,y:y)) }
             }
         case .trail:
-            if ticks%(level>=4 ? 1 : 2)==0 {
+            if ticks%(level>=6 ? 2 : 3)==0 {
                 let next = player.moved(direction.x,direction.y), growing = next==target
                 let occupied = growing ? body : Array(body.dropLast())
                 if !inside(next)||occupied.contains(next)||walls.contains(next) { end(); return }

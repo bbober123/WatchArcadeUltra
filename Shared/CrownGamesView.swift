@@ -106,7 +106,7 @@ struct CrownGameView:View {
                     }
                 }.frame(maxWidth:380,maxHeight:.infinity)
             }
-        }.navigationTitle(started ? "" : game.name).arcadeScreen(ArcadePalette.crown(game))
+        }.navigationTitle(started ? "" : game.name).arcadeGameplay(started && !paused && !ended).arcadeScreen(ArcadePalette.crown(game))
         .onReceive(timer) {_ in tick()}
         .onChange(of:phase) {p in if p != .active && started && !ended {paused=true}}
         .onDisappear {persist()}
@@ -146,7 +146,7 @@ struct CrownGameView:View {
                 Image(systemName:"lock.fill").font(.system(size:12)).foregroundStyle(.yellow.opacity(0.75))
                 Text("\(vault.digit)").font(.system(size:43,weight:.black,design:.monospaced)).minimumScaleFactor(0.6)
             }
-        }.aspectRatio(1,contentMode:.fit).frame(maxHeight:.infinity).accessibilityLabel("Cyfra \(vault.digit)")
+        }.frame(maxWidth:.infinity,maxHeight:.infinity).accessibilityLabel("Cyfra \(vault.digit)")
     }
     @ViewBuilder private var vaultDial:some View {
         #if os(watchOS)

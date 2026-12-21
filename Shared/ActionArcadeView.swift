@@ -9,11 +9,26 @@ struct ActionArcadeView: View {
     @State private var paused = false
     @State private var saved = false
     @State private var crown = 50.0
+    @State private var waitingForInput = false
+    @State private var touched = false
     @Environment(\.scenePhase) private var scenePhase
     private let timer = Timer.publish(every:0.05,on:.main,in:.common).autoconnect()
     init(game:Game,store:ArcadeStore) { self.game = game; self.store = store; _engine = State(initialValue:ActionArcade(game)) }
     private func save() { if started && !saved { store.record(game,score:engine.score,won:engine.won); saved = true } }
-    private func reset() { engine = ActionArcade(game); started = true; paused = false; saved = false; crown = 50 }
+    private func reset() { engine = ActionArcade(game); started = true; paused = false; saved = false; crown = 50; waitingForInput = waitsForFirstMove; touched = false }
+    private var waitsForFirstMove: Bool {
+        [.drift,.survival,.laser,.wing,.defense,.orbit,.runner,.ninja,.pong,.plane,.moto,.alien].contains(game)
+    }
+    private var continuousTouch: Bool {
+        [.drift,.survival,.orbit,.alien,.pong,.runner,.plane].contains(game)
+    }
+    private var immediateTouch: Bool { [.wing,.laser,.moto,.ninja,.hoop].contains(game) }
+    private func move(_ location:CGPoint, size:CGSize) {
+        guard let p = PlayfieldGeometry.position(location,in:size) else { return }
+        waitingForInput = false
+        engine.input(ArcadePos(x:Double(p.x),y:Double(p.y)))
+        if engine.finished { save() }
+    }
     var body: some View {
         Group {
             if !started {
@@ -48,17 +63,25 @@ struct ActionArcadeView: View {
                         Button { paused = true } label: { Image(systemName:"pause.fill").font(.system(size:16,weight:.bold)).frame(width:44,height:36) }.buttonStyle(.plain).accessibilityLabel("Pauza")
                     }.font(.system(size:13,weight:.bold,design:.rounded)).arcadeHUD(store.accent)
                     arena
-                    if game != .pong { Text(engine.status).font(.system(size:12,weight:.semibold)).lineLimit(1) }
                     if let action = engine.actionTitle {
-                        Button { engine.action(); if engine.finished { save() } } label: {
-                            Text(action).font(.system(size:14,weight:.bold)).frame(maxWidth:.infinity,minHeight:44)
-                        }.buttonStyle(.plain).foregroundStyle(store.accent).background(store.accent.opacity(0.16),in:RoundedRectangle(cornerRadius:7))
+                        HStack(spacing:4) {
+                            if game != .drift {
+                                Text(engine.status).font(.system(size:13,weight:.semibold))
+                                    .lineLimit(2).minimumScaleFactor(0.85).frame(maxWidth:.infinity,alignment:.leading)
+                            }
+                            Button { waitingForInput = false; engine.action(); if engine.finished { save() } } label: {
+                                Text(game == .drift ? "Nitro \(engine.energy)%" : action)
+                                    .font(.system(size:14,weight:.bold)).lineLimit(1).minimumScaleFactor(0.8)
+                                    .frame(maxWidth:game == .drift ? .infinity : nil,minHeight:40)
+                                    .padding(.horizontal,6).contentShape(Rectangle())
+                            }.buttonStyle(.plain).foregroundStyle(store.accent).background(store.accent.opacity(0.20),in:RoundedRectangle(cornerRadius:7))
+                        }.fixedSize(horizontal:false,vertical:true)
                     }
                 }.frame(maxWidth:380,maxHeight:.infinity)
             }
-        }.navigationTitle(started ? "" : game.name).arcadeScreen(ArcadePalette.game(game))
+        }.navigationTitle(started ? "" : game.name).arcadeGameplay(started && !paused && !engine.finished).arcadeScreen(ArcadePalette.game(game))
         .onReceive(timer) { _ in
-            if started && !paused && !engine.finished && scenePhase == .active { engine.tick(); if engine.finished { save() } }
+            if started && !paused && !waitingForInput && !engine.finished && scenePhase == .active { engine.tick(); if engine.finished { save() } }
         }
         .onChange(of:scenePhase) { phase in if phase != .active && started && !engine.finished { paused = true } }
         .onDisappear { save() }
@@ -89,7 +112,7 @@ struct ActionArcadeView: View {
         #if os(watchOS)
         if engine.usesCrown {
             board.focusable().digitalCrownRotation($crown,from:6,through:94,by:2,sensitivity:.medium,isContinuous:false,isHapticFeedbackEnabled:false)
-                .onChange(of:crown) { v in if !paused { engine.steer(v) } }
+                .onChange(of:crown) { v in if !paused { waitingForInput = false; engine.steer(v) } }
         } else { board }
         #else
         board
@@ -97,18 +120,23 @@ struct ActionArcadeView: View {
     }
     private var board:some View {
         GeometryReader { geo in
-            let side = min(geo.size.width,geo.size.height)
             Canvas { ctx,size in ActionArt.draw(&ctx,size:size,e:engine,accent:store.accent) }
-                .frame(width:side,height:side)
                 .arcadeBoard(ArcadePalette.game(game))
+                .overlay {
+                    if waitingForInput { ArcadeStartHint(title:engine.usesCrown ? "Dotknij lub obróć koronę" : "Dotknij, aby zacząć") }
+                }
                 .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance:0).onEnded { v in
-                    guard side>0 else { return }
-                    engine.input(ArcadePos(x:Double(v.location.x/side)*100,y:Double(v.location.y/side)*100))
-                    if engine.finished { save() }
-                })
-                .frame(maxWidth:.infinity,maxHeight:.infinity)
-        }.aspectRatio(1,contentMode:.fit)
+                .gesture(DragGesture(minimumDistance:0)
+                    .onChanged { v in
+                        if continuousTouch || (immediateTouch && !touched) {
+                            touched = true; move(v.location,size:geo.size)
+                        }
+                    }
+                    .onEnded { v in
+                        if continuousTouch || !touched { move(v.location,size:geo.size) }
+                        touched = false
+                    })
+        }.arcadePlayfield()
     }
 }
 

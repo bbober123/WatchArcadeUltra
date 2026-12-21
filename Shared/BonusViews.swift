@@ -26,6 +26,7 @@ struct BonusArchive:View {
 struct BonusPuzzleView:View {
     let game:BonusGame
     @ObservedObject var store:ArcadeStore
+    @Environment(\.dismiss) private var dismiss
     @State private var puzzle:BonusPuzzle
     @State private var started = false
     @State private var saved = false
@@ -49,7 +50,8 @@ struct BonusPuzzleView:View {
                 }
             } else {
                 VStack(spacing:3) {
-                    HStack {
+                    HStack(spacing:4) {
+                        Button { persist(); dismiss() } label: { Image(systemName:"chevron.left").frame(width:30,height:34) }.buttonStyle(.plain).accessibilityLabel("Wróć")
                         Text(game == .reversi ? "\(puzzle.board.filter{$0==1}.count):\(puzzle.board.filter{$0==2}.count)" : "Ruchy \(puzzle.moves)")
                         Spacer(minLength:0)
                         Button { reset() } label: { Image(systemName:"arrow.clockwise").frame(width:32,height:32) }.buttonStyle(.plain).accessibilityLabel("Nowa plansza")
@@ -68,29 +70,28 @@ struct BonusPuzzleView:View {
                     else if !puzzle.status.isEmpty { Text(puzzle.status).font(.system(size:12)).lineLimit(1) }
                 }.frame(maxWidth:380,maxHeight:.infinity)
             }
-        }.navigationTitle(started ? "" : game.name).arcadeScreen(ArcadePalette.bonus(game)).onDisappear { persist() }
+        }.navigationTitle(started ? "" : game.name).arcadeGameplay(started && !puzzle.ended).arcadeScreen(ArcadePalette.bonus(game)).onDisappear { persist() }
     }
     private var board:some View {
         GeometryReader { geo in
-            let side = min(geo.size.width,geo.size.height)
             Canvas { ctx,size in BonusArt.puzzle(&ctx,size:size,e:puzzle,accent:store.accent) }
-                .frame(width:side,height:side).arcadeBoard(ArcadePalette.bonus(game)).contentShape(Rectangle())
+                .arcadeBoard(ArcadePalette.bonus(game)).contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance:0).onEnded { v in
-                    guard side>0 else { return }
+                    guard let p = PlayfieldGeometry.position(v.location,in:geo.size) else { return }
                     let dx = v.translation.width,dy = v.translation.height
                     if (game == .crates || game == .maze) && max(abs(dx),abs(dy))>11 {
                         if abs(dx)>abs(dy) { puzzle.step(dx>0 ? 1 : -1,0) } else { puzzle.step(0,dy>0 ? 1 : -1) }
                     } else if game == .sort || game == .spider {
-                        puzzle.tap(min(4,max(0,Int(v.location.x/side*5))))
+                        puzzle.tap(min(4,max(0,Int(p.x/20))))
                     } else {
                         let n = puzzle.size
-                        let x = min(n-1,max(0,Int(v.location.x/side*CGFloat(n))))
-                        let y = min(n-1,max(0,Int(v.location.y/side*CGFloat(n))))
+                        let x = min(n-1,Int(p.x*CGFloat(n)/100))
+                        let y = min(n-1,Int(p.y*CGFloat(n)/100))
                         puzzle.tap(y*n+x)
                     }
                     if puzzle.ended { persist() }
-                }).frame(maxWidth:.infinity,maxHeight:.infinity)
-        }.aspectRatio(1,contentMode:.fit)
+                })
+        }.arcadePlayfield()
     }
 }
 
@@ -181,22 +182,23 @@ struct BonusActionView:View {
                     }.font(.system(size:13,weight:.bold)).arcadeHUD(store.accent)
                     field
                     if game == .pulse {
-                        HStack(spacing:4) {
-                            Button("Impuls") { fire() }.font(.system(size:14,weight:.bold)).disabled(engine.energy<15)
+                        HStack(spacing:3) {
+                            Button("Impuls") { fire() }.font(.system(size:13,weight:.bold)).disabled(engine.energy<15)
                             Button("Ładuj") { engine.charge() }.font(.system(size:13,weight:.bold))
-                        }
+                        }.fixedSize(horizontal:false,vertical:true)
                         Button(["Iskra","Fala","Pryzmat"][engine.mode]+" • \(engine.energy)%") { engine.mode=(engine.mode+1)%3 }
                             .buttonStyle(.plain).font(.system(size:12,weight:.bold)).foregroundStyle(.cyan)
-                        if gestures && !motion.available { Text("Gest niedostępny – użyj dotyku").font(.system(size:12)) }
+                            .frame(minHeight:22)
+                        if gestures && !motion.available { Text("Użyj dotyku").font(.system(size:12)) }
                     } else if game == .billiards {
                         HStack(spacing:4) {
                             Button("Moc \(Int(engine.power))") { engine.power = engine.power>=90 ? 30 : engine.power+20 }.font(.system(size:12))
                             Button("Uderz") { fire() }.disabled(engine.moving || engine.lives==0).font(.system(size:14,weight:.bold))
-                        }
-                    } else { Text("Poziom \(engine.stage)").font(.system(size:13,weight:.bold)) }
+                        }.fixedSize(horizontal:false,vertical:true)
+                    }
                 }.frame(maxWidth:380,maxHeight:.infinity)
             }
-        }.navigationTitle(started ? "" : game.name).arcadeScreen(ArcadePalette.bonus(game))
+        }.navigationTitle(started ? "" : game.name).arcadeGameplay(started && !paused && !engine.ended).arcadeScreen(ArcadePalette.bonus(game))
         .onReceive(timer) { _ in
             if started && !paused && !engine.ended && scenePhase == .active {
                 var next=engine; for _ in 0..<2 where !next.ended { next.tick() }; engine=next
@@ -221,18 +223,17 @@ struct BonusActionView:View {
     }
     private var board:some View {
         GeometryReader { geo in
-            let side=min(geo.size.width,geo.size.height)
             Canvas { ctx,size in BonusArt.action(&ctx,size:size,e:engine,accent:store.accent) }
-                .frame(width:side,height:side).arcadeBoard(ArcadePalette.bonus(game)).contentShape(Rectangle())
+                .arcadeBoard(ArcadePalette.bonus(game)).contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance:0).onChanged { v in
-                    guard side>0,game == .breakout else {return}
-                    engine.tap(ArcadePos(x:Double(v.location.x/side)*100,y:90))
+                    guard game == .breakout, let p = PlayfieldGeometry.position(v.location,in:geo.size) else {return}
+                    engine.tap(ArcadePos(x:Double(p.x),y:90))
                 }.onEnded { v in
-                    guard side>0 else { return }
-                    engine.tap(ArcadePos(x:Double(v.location.x/side)*100,y:Double(v.location.y/side)*100))
+                    guard let p = PlayfieldGeometry.position(v.location,in:geo.size) else { return }
+                    engine.tap(ArcadePos(x:Double(p.x),y:Double(p.y)))
                     if game == .breakout {crown=engine.paddleGoal}
-                }).frame(maxWidth:.infinity,maxHeight:.infinity)
-        }.aspectRatio(1,contentMode:.fit)
+                })
+        }.arcadePlayfield()
     }
 }
 enum BonusArt {

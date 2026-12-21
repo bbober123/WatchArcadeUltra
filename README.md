@@ -1,4 +1,4 @@
-# Watch Arcade Ultra — v3.7
+# Watch Arcade Ultra — v3.8
 
 Natywny projekt SwiftUI na iPhone'a i Apple Watch (w szczególności SE 2 40 mm).
 44 autorskie implementacje minigier, polskie menu, ciemny motyw, brak reklam,
@@ -13,6 +13,14 @@ SE 2 w środowisku przygotowania projektu. Workflow wykona kompilację i testy
 logiki po wrzuceniu projektu do GitHuba. WatchBridge jest eksperymentalny;
 nie potwierdzono zgodności z Twoimi wersjami iOS/watchOS ani obsługi tego
 konkretnego IPA. Nie kupuj członkostwa tylko na podstawie tej instrukcji.
+
+## Nowość 3.8 – poprawka grywalności dla 40 mm
+- Podczas rundy chowany jest systemowy pasek nawigacji; Pauza lub Wróć przywracają wyjście do menu.
+- Plansze wypełniają dostępny prostokąt, a dotyk jest przeliczany z jego rzeczywistych wymiarów.
+- City Rush i BlockCraft mają osobne kompaktowe paski sterowania, bez zasłaniania środka mapy. City Rush startuje zatrzymany; dotknięcie mapy rusza.
+- Snake startuje po pierwszym geście, przyjmuje szybkie przesunięcia od 8 pt i jest wolniejszy na początku; gry akcji czekają na pierwszy ruch tam, gdzie jest to potrzebne.
+- Turbo Drift, Ping Pong i inne gry ze sterowaniem ciągłym reagują podczas przesuwania palca.
+- Zgłoszenie użytkownika potwierdziło uruchomienie wersji 3.7 na fizycznym SE 2; grywalność 3.8 wymaga testu urządzenia.
 
 ## Nowość 3.7 – przebudowana oprawa wszystkich 44 gier
 

@@ -50,7 +50,7 @@ struct CityRushView: View {
     private func save() {
         if started && !saved { store.record(.city,score:engine.score,won:engine.won); saved = true }
     }
-    private func reset() { engine = CityEngine(); started = true; paused = false; saved = false }
+    private func reset() { engine = CityEngine(); engine.braking = true; started = true; paused = false; saved = false }
     var body: some View {
         Group {
             if showIntro {
@@ -61,7 +61,7 @@ struct CityRushView: View {
                         Canvas {c,size in CityRenderer.draw(&c,size:size,engine:engine)}
                             .frame(height:68).arcadeBoard(.orange)
                         Text("CITY RUSH").font(.system(size:20,weight:.black,design:.rounded))
-                        Text("Dotknij mapy, by skręcić. Korona zmienia kierunek. Przycisk akcji dostosowuje się do sytuacji.").font(.system(size:14)).multilineTextAlignment(.center)
+                        Text("Dotknij lub przeciągnij na mapie, aby ruszyć w wybranym kierunku. Korona skręca. Stop zatrzymuje postać lub samochód.").font(.system(size:14)).multilineTextAlignment(.center)
                         Button("W drogę") { reset() }.buttonStyle(ArcadePrimary(tint:.yellow))
                         #if os(watchOS)
                         Toggle("Oszczędny obraz",isOn:$eco).font(.system(size:13))
@@ -85,52 +85,49 @@ struct CityRushView: View {
                     Button("Zakończ") { engine.end(); save() }
                 }
             } else {
-                ZStack {
+                VStack(spacing:3) {
+                    HStack(spacing:4) {
+                        Text("♥\(engine.health)").foregroundStyle(.pink)
+                        Text("\(engine.score) pkt").foregroundStyle(.yellow)
+                        Spacer(minLength:0)
+                        if !engine.interior {
+                            Image(systemName:engine.cargo ? "location.fill" : "shippingbox.fill").foregroundStyle(.yellow)
+                            Text("\(engine.distance)m").foregroundStyle(.yellow)
+                        }
+                        Button { paused = true } label: {
+                            Image(systemName:"pause.fill").font(.system(size:16,weight:.bold))
+                                .frame(width:36,height:36).contentShape(Rectangle())
+                        }.buttonStyle(.plain).accessibilityLabel("Pauza")
+                    }.font(.system(size:12,weight:.bold,design:.rounded))
+                        .lineLimit(1).minimumScaleFactor(0.82).arcadeHUD(.orange)
                     cityBoard
-                    VStack(spacing:3) {
-                        HStack(alignment:.top,spacing:4) {
-                            VStack(alignment:.leading,spacing:2) {
-                                Text("\(engine.score) pkt").foregroundStyle(.yellow)
-                                HStack(spacing:3) {
-                                    Text("♥\(engine.health)").foregroundStyle(.pink)
-                                    Text(String(repeating:"★",count:engine.wanted)).foregroundStyle(.orange)
-                                }
-                            }.font(.system(size:13,weight:.heavy,design:.rounded))
-                            .padding(5).background(.black.opacity(0.75),in:RoundedRectangle(cornerRadius:7))
-                            Spacer(minLength:0)
-                            Button { paused = true } label: {
-                                Image(systemName:"pause.fill").font(.system(size:17,weight:.bold)).frame(width:44,height:44)
-                            }.buttonStyle(.plain).background(.black.opacity(0.75),in:RoundedRectangle(cornerRadius:10)).accessibilityLabel("Pauza")
-                        }
-                        Spacer(minLength:6)
-                        HStack(spacing:4) {
-                            if !engine.interior {
-                                Image(systemName:engine.cargo ? "location.fill" : "shippingbox.fill")
-                                Text("\(engine.distance)m")
-                            }
-                            if engine.hintTicks>0 { Text(engine.hint).lineLimit(1) }
-                            else if engine.interior { Text(engine.lootAvailable ? "Zapasy" : "Wyjście") }
-                        }.font(.system(size:13,weight:.bold)).foregroundStyle(.yellow)
-                        .padding(.horizontal,6).padding(.vertical,3)
-                        .background(.black.opacity(0.76),in:Capsule())
-                        HStack(spacing:4) {
-                            action(engine.braking ? "play.fill" : "stop.fill",engine.braking ? "Rusz" : "Stop",.white) { engine.braking.toggle() }
-                            if !engine.onFoot {
-                                action("bolt.fill","\(Int(engine.boost))",.yellow) { engine.nitro() }
-                                action("figure.walk","Wyjdź",.cyan) { engine.toggleVehicle() }
-                            } else {
-                                let door = engine.interior || engine.nearestDoor != nil
-                                action(door ? "door.left.hand.open" : "car.fill",door ? "Drzwi" : "Auto",door || engine.nearCar ? .green : .white) {
-                                    if door && engine.nearCar { contextChoice = true; engine.braking = true }
-                                    else if door { engine.interactDoor() } else { engine.toggleVehicle() }
-                                }
-                                action("scope","\(engine.ammo)",.orange) { engine.fire() }
+                        .overlay(alignment:.topLeading) {
+                            if engine.hintTicks>0 || engine.wanted>0 || engine.interior {
+                                Text(engine.hintTicks>0 ? engine.hint : engine.interior ? (engine.lootAvailable ? "Zapasy" : "Wyjście") : String(repeating:"★",count:engine.wanted))
+                                    .font(.system(size:12,weight:.bold)).foregroundStyle(.yellow)
+                                    .lineLimit(1).padding(4).background(.black.opacity(0.72),in:Capsule())
+                                    .padding(3).allowsHitTesting(false)
                             }
                         }
-                    }.padding(3)
+                    HStack(spacing:4) {
+                        action(engine.braking ? "play.fill" : "stop.fill",engine.braking ? "Rusz" : "Stop",.white) { engine.braking.toggle() }
+                        if !engine.onFoot {
+                            action("bolt.fill","\(Int(engine.boost))",.yellow) { engine.nitro() }
+                            action("figure.walk","Wyjdź",.cyan) { engine.toggleVehicle() }
+                        } else {
+                            let door = engine.interior || engine.nearestDoor != nil
+                            action(door ? "door.left.hand.open" : "car.fill",door ? "Drzwi" : "Auto",door || engine.nearCar ? .green : .white) {
+                                if door && engine.nearCar { contextChoice = true; engine.braking = true }
+                                else if door { engine.interactDoor() } else { engine.toggleVehicle() }
+                            }
+                            action("scope","\(engine.ammo)",.orange) { engine.fire() }
+                        }
+                    }.fixedSize(horizontal:false,vertical:true)
                 }.frame(maxWidth:380,maxHeight:.infinity)
             }
-        }.navigationTitle(started ? "" : "City Rush").arcadeScreen(.orange)
+        }.navigationTitle(started ? "" : "City Rush")
+            .arcadeGameplay(started && !paused && !engine.finished && !showIntro)
+            .arcadeScreen(.orange)
         .task(id:clockMode) { await clock(clockMode) }
         .confirmationDialog("Wybierz akcję",isPresented:$contextChoice,titleVisibility:.visible) {
             Button("Wejdź do budynku") { engine.interactDoor() }
@@ -148,7 +145,7 @@ struct CityRushView: View {
             VStack(spacing:1) {
                 Image(systemName:icon).font(.system(size:16,weight:.bold))
                 Text(label).font(.system(size:12,weight:.semibold)).lineLimit(1).minimumScaleFactor(0.9)
-            }.frame(maxWidth:.infinity,minHeight:44)
+            }.frame(maxWidth:.infinity,minHeight:40).contentShape(Rectangle())
         }.buttonStyle(.plain)
         .foregroundStyle(tint)
         .background(.black.opacity(0.84),in:RoundedRectangle(cornerRadius:9))
@@ -190,7 +187,7 @@ enum CityRenderer {
     }
     static func draw(_ ctx: inout GraphicsContext,size:CGSize,engine e:CityEngine) {
         if e.interior { drawInterior(&ctx,size:size,engine:e); return }
-        let scale = min(size.width,size.height)/(e.onFoot ? 170 : 220)
+        let scale = min(size.width,size.height*1.35)/(e.onFoot ? 145 : 190)
         let cx = size.width/2, cy = size.height/2
         let origin = CGPoint(x:cx-CGFloat(e.player.x)*scale,y:cy-CGFloat(e.player.y)*scale)
         func pt(_ p: CityPoint) -> CGPoint { CGPoint(x:origin.x+CGFloat(p.x)*scale,y:origin.y+CGFloat(p.y)*scale) }

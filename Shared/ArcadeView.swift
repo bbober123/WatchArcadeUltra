@@ -152,6 +152,8 @@ struct GameView: View {
     @State private var paused = false
     @State private var saved = false
     @State private var crown = 3.0
+    @State private var waitingForInput = false
+    @State private var turnedThisGesture = false
     @Environment(\.scenePhase) private var scenePhase
     private let timer = Timer.publish(every:0.2,on:.main,in:.common).autoconnect()
     init(game:Game,store:ArcadeStore) {
@@ -160,7 +162,7 @@ struct GameView: View {
     private func save() {
         if started && !saved { store.record(game,score:engine.score,won:engine.won); saved = true }
     }
-    private func reset() { engine = Engine(game); saved = false; started = true; paused = false; crown = 3 }
+    private func reset() { engine = Engine(game); saved = false; started = true; paused = false; crown = 3; waitingForInput = game == .trail; turnedThisGesture = false }
     private func color(_ n: Int) -> Color {
         switch n { case 1:return Color.white.opacity(0.13); case 2:return store.accent; case 3:return .green; case 4:return .pink; case 5:return .indigo; case 6:return .yellow; default:return Color.white.opacity(0.055) }
     }
@@ -197,17 +199,17 @@ struct GameView: View {
                         if game != .merge && game != .trail && game != .blocks { Text("♥\(engine.lives)").foregroundStyle(.pink) }
                         Button { paused = true } label: { Image(systemName:"pause.fill").font(.system(size:16,weight:.bold)).frame(minWidth:36,minHeight:36) }.buttonStyle(.plain).accessibilityLabel("Pauza")
                     }.font(.system(size:13,weight:.bold,design:.monospaced)).arcadeHUD(store.accent)
-                    if !engine.message.isEmpty { Text(engine.message).font(.system(size:12,weight:.semibold)).lineLimit(1) }
                     playableBoard
+                    if game != .trail && !engine.message.isEmpty { Text(engine.message).font(.system(size:13,weight:.semibold)).lineLimit(1).minimumScaleFactor(0.8).fixedSize(horizontal:false,vertical:true) }
                 }.frame(maxWidth:350,maxHeight:.infinity)
             }
         }
         .onReceive(timer) { _ in
-            if started && !paused && !engine.finished && scenePhase == .active { engine.tick(); if engine.finished { save() } }
+            if started && !paused && !waitingForInput && !engine.finished && scenePhase == .active { engine.tick(); if engine.finished { save() } }
         }
         .onChange(of:scenePhase) { phase in if phase != .active && started && !engine.finished { paused = true } }
         .onDisappear { save() }
-        .navigationTitle(started ? "" : game.name).arcadeScreen(ArcadePalette.game(game))
+        .navigationTitle(started ? "" : game.name).arcadeGameplay(started && !paused && !engine.finished).arcadeScreen(ArcadePalette.game(game))
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
@@ -224,22 +226,34 @@ struct GameView: View {
     }
     private var board: some View {
         GeometryReader { proxy in
-            let side = min(proxy.size.width,proxy.size.height)
-            let step = side/CGFloat(engine.size)
             Canvas { ctx,size in TacticalArt.draw(&ctx,size:size,e:engine,accent:store.accent) }
-                .frame(width:side,height:side)
                 .arcadeBoard(ArcadePalette.game(game))
-            .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance:0,coordinateSpace:.local).onEnded { v in
-                let dx = v.translation.width, dy = v.translation.height
-                if (game == .trail || game == .merge) && max(abs(dx),abs(dy)) > 12 {
-                    if abs(dx)>abs(dy) { engine.swipe(dx>0 ? 1 : -1,0) } else { engine.swipe(0,dy>0 ? 1 : -1) }
-                } else if step > 0 {
-                    engine.tap(Cell(x:Int(v.location.x/step),y:Int(v.location.y/step)))
+                .overlay {
+                    if waitingForInput { ArcadeStartHint(title:"Przesuń palcem, aby zacząć") }
                 }
-                if engine.finished { save() }
-            })
-            .frame(maxWidth:.infinity,maxHeight:.infinity)
-        }.aspectRatio(1,contentMode:.fit)
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance:0,coordinateSpace:.local)
+                    .onChanged { v in
+                        guard game == .trail, !turnedThisGesture else { return }
+                        let dx = v.translation.width, dy = v.translation.height
+                        if max(abs(dx),abs(dy)) >= 8 {
+                            waitingForInput = false; turnedThisGesture = true
+                            if abs(dx)>abs(dy) { engine.swipe(dx>0 ? 1 : -1,0) }
+                            else { engine.swipe(0,dy>0 ? 1 : -1) }
+                        }
+                    }
+                    .onEnded { v in
+                        let alreadyTurned = turnedThisGesture; turnedThisGesture = false
+                        guard !alreadyTurned else { return }
+                        let dx = v.translation.width, dy = v.translation.height
+                        waitingForInput = false
+                        if (game == .trail || game == .merge) && max(abs(dx),abs(dy)) >= 8 {
+                            if abs(dx)>abs(dy) { engine.swipe(dx>0 ? 1 : -1,0) } else { engine.swipe(0,dy>0 ? 1 : -1) }
+                        } else if let p = PlayfieldGeometry.cell(v.location,in:proxy.size,count:engine.size) {
+                            engine.tap(p)
+                        }
+                        if engine.finished { save() }
+                    })
+        }.arcadePlayfield()
     }
 }
