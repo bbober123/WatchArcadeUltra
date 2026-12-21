@@ -75,9 +75,16 @@ struct CityEngine {
     }
     var nearCar: Bool { onFoot && !interior && player.distance(parkedCar)<24 }
     static let doors: [CityPoint] = {
-        (0..<6).flatMap { x in (0..<6).compactMap { y -> CityPoint? in
-            (x+y)%5 == 0 ? nil : CityPoint(x:Double(x)*160+77,y:Double(y)*160+117)
-        }}
+        var result: [CityPoint] = []
+        for x in 0..<6 {
+            for y in 0..<6 {
+                if (x + y) % 5 == 0 { continue }
+                let doorX: Double = Double(x) * 160.0 + 77.0
+                let doorY: Double = Double(y) * 160.0 + 117.0
+                result.append(CityPoint(x: doorX, y: doorY))
+            }
+        }
+        return result
     }()
     var nearestDoor: CityPoint? {
         guard onFoot && !interior else { return nil }
